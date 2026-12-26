@@ -1,0 +1,5 @@
+# Kopier til .dev.vars for lokal kjoring. I drift: npx wrangler secret put <NAVN>
+APP_PASSWORD=
+EBAY_CLIENT_ID=
+EBAY_CLIENT_SECRET=
+APIFY_TOKEN=
