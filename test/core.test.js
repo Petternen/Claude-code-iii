@@ -80,3 +80,18 @@ test('Finn-svar fra Apify', () => {
   assert.equal(finnInput({ query: 'x', ref: { url: h.url } }, 5).category, 'car/used');
   assert.equal(finnInput({ query: 'x', ref: {} }, 5).category, 'bap/forsale');
 });
+
+import { extract, readable } from '../worker/page.js';
+test('leser annonsesider', () => {
+  const finn = extract(`<title>sony wh 1000xm4 | FINN-torget</title><script type="application/ld+json">{"@type":"Product","name":"sony wh 1000xm4","brand":"Sony","image":"https://i/x","itemCondition":"UsedCondition","offers":{"price":"1200","priceCurrency":"NOK","availability":"https://schema.org/InStock"}}</script><p>Tilstand<!-- -->: <b>Pent brukt - I god stand</b></p>`);
+  assert.deepEqual([finn.title, finn.price, finn.conditionRank, finn.sold, finn.image], ['sony wh 1000xm4', 1200, 4, false, 'https://i/x']);
+  const bil = extract(`<meta property="og:title" content="Bruktbil til salgs: BMW i5 - 2024 - Svart | FINN.no"><script type="application/ld+json">{"@type":"BreadcrumbList"}</script><script type="application/ld+json">{"@type":"Product","name":"BMW i5","image":[{"contentUrl":"https://i/b"}],"brand":{"name":"BMW"},"offers":{"price":529000}}</script>`);
+  assert.deepEqual([bil.title, bil.year, bil.price, bil.image], ['BMW i5', '2024', 529000, 'https://i/b']);
+  const og = extract(`<meta content='Stol &amp; bord &#8211; Tise' property="og:title"><meta property="product:price:amount" content="450.00">`);
+  assert.deepEqual([og.title, og.price], ['Stol & bord – Tise', 450]);
+  assert.equal(extract('<script type="application/ld+json">{ødelagt</script>').title, '');
+});
+test('leser bare offentlige https-adresser', () => {
+  assert.ok(readable('https://tise.com/t/x'));
+  for (const u of ['http://tise.com', 'https://127.0.0.1/', 'https://[::1]/', 'https://localhost/', 'https://x.internal/', 'https://a.no:8443/', 'file:///etc']) assert.equal(readable(u), false, u);
+});

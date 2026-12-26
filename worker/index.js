@@ -4,6 +4,7 @@ import { landed, fetchRates, COST_DEFAULTS } from './cost.js';
 import { parseShared, parsePrice, sourceOf } from './parse.js';
 import { searchEbay, lookupEbay } from './ebay.js';
 import { searchFinn, FINN_COST } from './finn.js';
+import { readPage } from './page.js';
 import { createVapid, sendPush, b64u } from './push.js';
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
@@ -15,6 +16,7 @@ const hash = async s => b64u(await crypto.subtle.digest('SHA-256', new TextEncod
 const rand = (n = 32) => b64u(crypto.getRandomValues(new Uint8Array(n)));
 const web = u => { try { return /^https?:$/.test(new URL(u).protocol) ? String(u) : null; } catch { return null; } };
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
+const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const clamp = (v, a, b, d) => Number.isFinite(Number(v)) && v !== '' && v != null ? Math.min(b, Math.max(a, Number(v))) : d;
 
 export default {
@@ -82,8 +84,9 @@ export class Vault extends DurableObject {
     if (path === 'preview' && m === 'POST') return json(await this.reference(body));
     if (path === 'import' && m === 'POST') {
       const ref = await this.reference(body);
-      if (!ref.title) return fail(422, 'Fant ikke tittelen. Åpne appen og skriv den inn.');
-      const s = await this.create({ ref }, true);
+      if (!ref.title) return fail(422, `${ref.note || 'Fant ikke tittelen'}. Åpne appen og skriv den inn.`);
+      const { query, note, sold, ...clean } = ref;
+      const s = await this.create({ ref: clean, query }, true);
       return json({ ok: true, id: s.id, message: `Søker etter «${s.query}»` });
     }
     if (path === 'searches' && m === 'POST') {
@@ -143,23 +146,29 @@ export class Vault extends DurableObject {
     return { title: str(r.title, 200), price: parsePrice(r.price), currency, url: u, source: u ? sourceOf(u) : null, image: web(r.image),
       shipping: r.shipping ?? null, country: /^[A-Z]{2}$/.test(r.country) ? r.country : currency === 'NOK' ? 'NO' : null, description,
       feedbackPct: r.feedbackPct ?? null, feedbackCount: r.feedbackCount ?? null,
-      conditionRank: rank || conditionRank(`${str(r.condition, 100)} ${str(r.title, 200)} ${description}`) };
+      conditionRank: rank || conditionRank(str(r.condition, 100)) || conditionRank(`${str(r.title, 200)}. ${description}`) };
   }
 
-  // Slår sammen det brukeren delte med det kilden selv kan fortelle om annonsen.
+  // Leser annonsen fra lenken. Det brukeren selv har skrevet går alltid foran.
   async reference(b) {
     const shared = b.text ? parseShared(b.text) : {};
-    const given = Object.fromEntries(Object.entries(b).filter(([k, v]) => k !== 'text' && v !== '' && v != null));
-    let raw = { ...shared, ...given }, note;
-    const src = raw.url && sourceOf(raw.url);
-    if (!raw.title || raw.price == null) {
+    const has = o => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => k !== 'text' && v !== '' && v != null));
+    const given = has(b), url = given.url || shared.url;
+    let page = null, note = null;
+    if (url && !(given.title && given.price != null)) {
       try {
-        const found = src === 'ebay' && this.env.EBAY_CLIENT_ID ? await lookupEbay(this.env, raw.url) : null;
-        if (found) raw = { ...found, ...Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== '' && v != null)) };
-      } catch (e) { note = e.message; }
+        if (sourceOf(url) !== 'ebay') page = await readPage(url);
+        else if (this.env.EBAY_CLIENT_ID) page = await lookupEbay(this.env, url);
+        else note = 'eBay-lenker kan først leses når eBay-nøkkelen er lagt inn';
+        if (!page && !note) note = 'Fant ingen annonse på siden';
+      } catch (e) { console.error('lesing', url, e); note = e.name === 'TimeoutError' ? 'Siden svarte ikke i tide' : e.message; }
     }
-    const ref = this.cleanRef(raw);
-    return { ...ref, query: suggestQuery(ref.title), note };
+    const raw = { ...has(shared), ...has(page), ...given, url: page?.url || url };
+    const ref = this.cleanRef(raw), brand = str(raw.brand, 60);
+    // Uten varemerket ville en tittel som «Jakke» gitt et ubrukelig søk.
+    const query = suggestQuery(brand && !plain(ref.title).includes(plain(brand)) ? `${brand} ${ref.title}` : ref.title);
+    if (raw.year && !given.title && !ref.title.includes(raw.year)) ref.title += ' ' + raw.year;
+    return { ...ref, query, note, sold: Boolean(page?.sold) };
   }
 
   async create(b, shortcut = false) {
