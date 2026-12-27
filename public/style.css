@@ -58,3 +58,4 @@ ol{padding-left:22px}li{margin-bottom:8px}
 kbd{font:14px ui-monospace,monospace;border:1px solid var(--line);border-radius:5px;padding:1px 6px}
 .keys{display:none}@media(hover:hover) and (pointer:fine){.keys{display:block;margin-top:24px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.cover{width:100%;height:180px;object-fit:cover;border-radius:12px;background:var(--line);margin-bottom:16px;display:block}

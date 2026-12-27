@@ -23,8 +23,6 @@ const close = () => sheet.open && sheet.close();
 function open(html) { sheet.innerHTML = html; if (!sheet.open) sheet.showModal(); $('[data-close]', sheet)?.addEventListener('click', close); }
 const hunt = () => st?.searches.find(s => s.id === location.hash.match(/^#s=([\w-]+)/)?.[1]);
 
-const EXTRACT = `(()=>{const m=n=>document.querySelector('meta[property="'+n+'"],meta[name="'+n+'"]')?.content;let p={};for(const s of document.querySelectorAll('script[type="application/ld+json"]')){try{const j=JSON.parse(s.textContent);for(const x of [].concat(j['@graph']||j))if(/Product|Vehicle|Car/.test(x['@type']))p=x}catch{}}const o=[].concat(p.offers||{})[0];const b=document.querySelector('main')?.innerText||document.body.innerText;const k=b.match(/(\\d[\\d \\u00a0]*)\\s?kr/);return{url:location.href,title:(p.name||document.querySelector('h1')?.innerText||m('og:title')||document.title).trim(),price:o.price||m('product:price:amount')||(k&&k[1])||'',currency:o.priceCurrency||m('product:price:currency')||'NOK',image:[].concat(p.image||m('og:image')||[]).map(i=>i.url||i.contentUrl||i)[0]||'',description:(p.description||m('og:description')||'').slice(0,1500)}})()`;
-
 function login() {
   clearTimeout(poll); close();
   app.innerHTML = `<form style="padding-top:18vh"><h1>Bedre funn</h1><p class="mute">Finn samme ting, bare bedre.</p>
@@ -40,7 +38,7 @@ function home() {
     const n = s.hits.filter(h => h.better).length, w = s.hits.filter(h => h.isNew).length, busy = s.status !== 'done';
     return `<li><a href="#s=${s.id}">${pic(s.ref.image)}<div><div class="t">${esc(s.ref.title)}</div><small class="num">${kr(s.ref.priceNok)} · ${s.intervalHours ? EVERY[s.intervalHours] || `Hver ${s.intervalHours}. time` : 'Varsler av'}</small></div>
     <div class="count ${n ? '' : 'none'}">${busy ? 'Søker' : `<b class="num">${n}</b>${w ? w + ' nye' : 'bedre'}`}</div></a></li>`;
-  }).join('')}</ul>` : `<div class="empty"><h2>Hva vil du finne billigere?</h2><p class="mute">Kopier lenken til en annonse fra Finn, eBay eller Tise, og trykk på knappen under.</p></div>`}
+  }).join('')}</ul>` : `<div class="empty"><h2>Hva vil du finne billigere?</h2><p class="mute">Kopier lenken til en annonse fra Finn, eBay eller Tise, og trykk på knappen under. Appen leser resten selv.</p></div>`}
   <p class="mute keys"><kbd>N</kbd> ny annonse, <kbd>J</kbd> <kbd>K</kbd> flytt, <kbd>Enter</kbd> åpne</p>
   <div class="dock"><div><button class="primary" data-new>Lim inn annonse</button></div></div>`;
   $('[data-new]').onclick = paste; $('[data-set]').onclick = settings;
@@ -57,8 +55,9 @@ async function review(input) { toast('Leser annonsen'); form(await api('preview'
 function form(r) {
   const s = st.settings, forHunt = hunt();
   open(`<form><header><h1>${r.title ? 'Stemmer dette?' : 'Ny annonse'}</h1><button type="button" class="quiet" data-close>Avbryt</button></header>
-  ${r.url && !r.title ? `<p class="note">Lenken inneholder ikke tittel og pris. Skriv dem inn her.${r.note ? ' ' + esc(r.note) + '.' : ''}</p>` : ''}
-  <label class="f">Lenke<input name="url" type="url" value="${esc(r.url)}" placeholder="https://"></label>
+  ${r.note ? `<p class="note">${esc(r.note)}. Fyll inn det som mangler.</p>` : ''}${r.sold ? '<p class="note">Denne annonsen er merket som solgt. Du kan likevel finne lignende.</p>' : ''}
+  ${r.image ? `<img class="cover" src="${safe(r.image)}" alt="" referrerpolicy="no-referrer">` : ''}
+  <label class="f">Lenke${r.url ? '' : '<small>Lim inn, så fylles resten ut</small>'}<input name="url" type="url" value="${esc(r.url)}" placeholder="https://"></label>
   <label class="f">Tittel<input name="title" value="${esc(r.title)}" required maxlength="200"></label>
   <div class="two"><label class="f">Pris (${esc(r.currency || 'NOK')})<input name="price" inputmode="decimal" value="${esc(r.price)}"></label>
   <label class="f">Tilstand<select name="conditionRank">${st.conditions.map((c, i) => `<option value="${i}" ${i === (r.conditionRank || 0) ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>
@@ -70,6 +69,15 @@ function form(r) {
   ${forHunt ? '<button type="button" class="wide" data-add style="margin-top:10px">Sammenlign i dette søket</button>' : ''}</form>`);
   const f = $('form', sheet), val = n => f.elements[n].value;
   const get = () => ({ ...r, title: val('title'), url: val('url'), price: val('price'), conditionRank: val('conditionRank') });
+  // En ny lenke i feltet leses med en gang.
+  let read = r.url || '';
+  f.elements.url.oninput = attempt(async () => {
+    const u = val('url').trim();
+    if (u === read || !/^https:\/\/[^\s/]+\/\S{3,}/.test(u)) return;
+    read = u; toast('Leser annonsen');
+    const n = await api('preview', 'POST', { text: u });
+    if (sheet.open && f.isConnected && val('url').trim() === u) form(n);
+  });
   f.onsubmit = attempt(async () => {
     const n = await api('searches', 'POST', { ref: get(), query: val('query'), criteria: picked(f, Object.keys(CRIT)), sources: picked(f, ['finn', 'ebay']), intervalHours: val('every') });
     close(); st.searches.unshift(n); location.hash = 's=' + n.id; render(); watch(); askPush();
@@ -115,12 +123,11 @@ function settings() {
   const s = st.settings, on = 'Notification' in window && Notification.permission === 'granted';
   open(`<div class="in"><header><h1>Innstillinger</h1><button class="quiet" data-close>Lukk</button></header>
   <h2>Varsler</h2><p class="mute">På iPhone må appen ligge på Hjem-skjermen: Del, så «Legg til på Hjem-skjerm».</p><button class="wide" data-push>${on ? 'Send testvarsel' : 'Slå på varsler'}</button>
-  <h2>Del rett fra iPhone</h2><p>Med en snarvei starter du søket fra Del-menyen i Safari og får svaret som varsel.</p>
-  <ol><li>Lag en ny snarvei i Snarveier-appen, og slå på «Vis i Del-arket» for Safari-nettsider.</li>
-  <li>Legg til «Kjør JavaScript på nettside». <button class="quiet" data-copy="js">Kopier skriptet</button></li>
-  <li>Legg til «Hent innhold fra URL» med adressen <b>${esc(location.origin)}/api/import</b>, metode POST.</li>
-  <li>Legg til overskriften Authorization. <button class="quiet" data-copy="key">Kopier verdien</button></li>
-  <li>Velg «Fil» som forespørselstekst, og sett inn resultatet fra skriptet. Legg til overskriften Content-Type med verdien application/json.</li></ol>
+  <h2>Del rett fra iPhone</h2><p>Del en annonse fra Finn, Tise eller Safari, så starter søket og svaret kommer som varsel. Settes opp én gang i Snarveier-appen:</p>
+  <ol><li>Lag en ny snarvei. Slå på «Vis i Del-arket», og la den ta imot URL-er.</li>
+  <li>Legg til handlingen «Hent innhold fra URL» med denne adressen. <button class="quiet" data-copy="url">Kopier adressen</button></li>
+  <li>Velg metoden POST, og legg til overskriften Authorization. <button class="quiet" data-copy="key">Kopier verdien</button></li>
+  <li>Velg JSON som forespørselstekst. Legg til et tekstfelt med navnet <b>text</b>, og sett verdien til «Snarveiinndata».</li></ol>
   <form><h2>Kostnad for Finn-søk</h2><p class="mute num">Brukt denne måneden: ca. ${st.spendUsd.toFixed(2)} USD. Ett søk koster inntil ${(s.finnMax * st.finnCost).toFixed(2)} USD.</p>
   <div class="two"><label class="f">Månedstak i USD<input name="budgetUsd" inputmode="decimal" value="${s.budgetUsd}"></label><label class="f">Treff per søk<input name="finnMax" inputmode="numeric" value="${s.finnMax}"></label></div>
   <h2>Kjøp fra utlandet</h2><p class="mute">Satsene er anslag. Kontroller hos Tolletaten før du kjøper.</p>
@@ -129,7 +136,7 @@ function settings() {
   <h2>eBay-markeder</h2><fieldset class="chips" id="mk">${checks({ EBAY_GB: 'Storbritannia', EBAY_DE: 'Tyskland', EBAY_US: 'USA', EBAY_FR: 'Frankrike' }, Object.fromEntries(s.markets.map(m => [m, 1])))}</fieldset>
   <button class="primary wide">Lagre</button></form></div>`);
   $('[data-push]').onclick = attempt(async () => { const n = await enablePush(); toast(n ? 'Testvarsel sendt' : 'Varselet kunne ikke sendes'); });
-  sheet.querySelectorAll('[data-copy]').forEach(b => b.onclick = attempt(async () => { await navigator.clipboard.writeText(b.dataset.copy === 'key' ? 'Bearer ' + st.importKey : `completion(JSON.stringify(${EXTRACT}))`); toast('Kopiert'); }));
+  sheet.querySelectorAll('[data-copy]').forEach(b => b.onclick = attempt(async () => { await navigator.clipboard.writeText(b.dataset.copy === 'key' ? 'Bearer ' + st.importKey : location.origin + '/api/import'); toast('Kopiert'); }));
   $('form', sheet).onsubmit = attempt(async e => {
     const b = Object.fromEntries([...new FormData(e.target)].filter(([k]) => !k.startsWith('c_')).map(([k, v]) => [k, v.replace(',', '.')]));
     b.markets = [...sheet.querySelectorAll('#mk :checked')].map(x => x.value);

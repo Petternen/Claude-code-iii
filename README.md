@@ -6,6 +6,7 @@ Den søker på nytt i bakgrunnen og varsler på telefonen. Den bruker ingen KI-t
 ## Slik virker det
 
 1. Kopier en annonselenke og trykk **Lim inn annonse**, eller bruk iPhone-snarveien fra Del-menyen (oppskrift i appens Innstillinger).
+   Appen leser tittel, pris, bilde, tilstand og varemerke fra siden.
 2. Velg hva «bedre» betyr for dette søket: lavere pris, bedre tilstand, trygg handel.
 3. Appen viser treffene som slår annonsen, og varsler når det kommer nye.
 
@@ -16,6 +17,11 @@ Den søker på nytt i bakgrunnen og varsler på telefonen. Den bruker ingen KI-t
 | Tise | Ferdig søkelenke. |
 
 Finner du noe i Finn eller Tise, åpne søket i appen, lim inn lenken og velg **Sammenlign i dette søket**. Da rangeres annonsen sammen med resten.
+
+### Lesing av lenker
+
+Appen henter bare den ene siden du limer inn eller deler, når du gjør det. Den følger ikke lenker videre og leser ingen søkesider.
+eBay avviser slik lesing, så eBay-lenker krever API-nøkkelen.
 
 ### Om Finn
 
