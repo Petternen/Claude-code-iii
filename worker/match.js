@@ -65,6 +65,13 @@ export function median(xs) {
   return s.length ? s[Math.floor(s.length / 2)] : null;
 }
 
+// Median av nye eksemplarer. Ytterpunkter (tilbehør og overpris) fjernes, og for få treff gir ikke noe anslag.
+export function estimateNew(name, items) {
+  const all = items.filter(h => h.conditionRank === 6 && h.totalNok > 0 && similarity(name, h.title) >= 0.75).map(h => h.totalNok);
+  const mid = median(all), near = all.filter(x => x > mid * 0.5 && x < mid * 2);
+  return near.length >= 3 ? { nok: Math.round(median(near)), count: near.length } : null;
+}
+
 // Vurderer alle treff mot referansen ut fra de valgte kriteriene.
 export function evaluate(ref, items, criteria, { minSimilarity = 0.6 } = {}) {
   const like = items.map(h => ({ ...h, similarity: similarity(ref.match || ref.title, h.title) }))

@@ -54,6 +54,14 @@ export async function searchEbay(env, search, settings) {
   return pages.flatMap(p => (p.itemSummaries || []).map(normalize));
 }
 
+// Nye eksemplarer med fastpris, som grunnlag for et anslag på nypris.
+export async function searchNew(env, search, settings) {
+  const pages = await Promise.all(settings.markets.slice(0, 2).map(m => get(env, '/item_summary/search?' + new URLSearchParams({
+    q: ebayQuery(search.query), limit: '50', filter: 'deliveryCountry:NO,buyingOptions:{FIXED_PRICE},conditions:{NEW}'
+  }), m)));
+  return pages.flatMap(p => (p.itemSummaries || []).map(normalize));
+}
+
 export async function lookupEbay(env, url) {
   const id = url.match(/\/itm\/(?:[^/?]+\/)?(\d{9,})/)?.[1];
   if (!id) return null;

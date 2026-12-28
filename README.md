@@ -18,6 +18,11 @@ Den søker på nytt i bakgrunnen og varsler på telefonen. Den bruker ingen KI-t
 
 Finner du noe i Finn eller Tise, åpne søket i appen, lim inn lenken og velg **Sammenlign i dette søket**. Da rangeres annonsen sammen med resten.
 
+### Nypris
+
+Appen anslår nyprisen fra nye varer på eBay (median av minst tre, med frakt og anslått mva.).
+[Prisjakts vilkår](https://www.prisjakt.no/information/brukervilkar) forbyr automatisk innhenting, og siden sperrer roboter. Appen åpner derfor søket der, og du skriver inn prisen. Den går foran anslaget.
+
 ### Biler
 
 Bil-annonser søkes ikke på eBay, som mest har deler. Appen lager i stedet et Finn-søk filtrert på pris og årsmodell.
