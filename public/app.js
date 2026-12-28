@@ -85,9 +85,11 @@ function form(r) {
   $('[data-add]', f)?.addEventListener('click', attempt(async () => { put(await api(`searches/${forHunt.id}/add`, 'POST', get())); close(); toast('Lagt til i sammenligningen'); }));
 }
 
+const newOf = s => s?.newPrice || s?.newEbay?.nok || null;
+const under = (price, fresh) => { const p = Math.round((1 - price / fresh) * 100); return p > 0 ? `${p} % under ny` : p === 0 ? 'Samme pris som ny' : `${-p} % over ny`; };
 const hitHtml = (h, i) => `<article class="hit" data-i="${i}">${pic(h.image)}<a href="${safe(h.url)}" target="_blank" rel="noopener noreferrer"><div class="t">${esc(h.title)}</div>
   <div class="row num"><b>${kr(h.totalNok)}</b>${h.saving > 0 ? `<span class="win">${kr(h.saving)} spart</span>` : h.saving < 0 ? `<span class="mute">${kr(-h.saving)} dyrere</span>` : ''}</div>
-  <div class="meta">${[SRC[h.source] || esc(h.source), h.isNew && '<span class="win">Ny</span>', h.conditionRank && st.conditions[h.conditionRank], h.feedbackPct != null && `${h.feedbackPct} % (${h.feedbackCount})`, h.location && esc(h.location)].filter(Boolean).join(' · ')}</div>
+  <div class="meta">${[SRC[h.source] || esc(h.source), h.isNew && '<span class="win">Ny</span>', h.conditionRank && st.conditions[h.conditionRank], h.totalNok && newOf(hunt()) && under(h.totalNok, newOf(hunt())), h.feedbackPct != null && `${h.feedbackPct} % (${h.feedbackCount})`, h.location && esc(h.location)].filter(Boolean).join(' · ')}</div>
   <div class="meta">${[...h.good.map(x => `<span class="win">${x}</span>`), ...h.bad.filter(x => x !== 'Dyrere').map(x => `<span class="bad">${x}</span>`), ...h.unknown].join(' · ')}</div>
   ${h.breakdown && (h.breakdown.vat || h.breakdown.shipping == null) ? `<div class="meta num">${h.breakdown.vat ? `Anslått mva. ${kr(h.breakdown.vat)}` : ''}${h.breakdown.vat && h.breakdown.shipping == null ? ', ' : ''}${h.breakdown.shipping == null ? 'Frakt kommer i tillegg' : ''}</div>` : ''}</a>
   <button class="quiet" data-hide="${esc(h.id)}">Skjul</button></article>`;
@@ -98,10 +100,12 @@ function detail(s) {
   const year = car && s.ref.title.match(/\b(?:19|20)\d\d$/)?.[0], qCar = encodeURIComponent(s.query.replace(/\s*\b(?:19|20)\d\d$/, ''));
   const max = s.criteria.price && s.ref.priceNok ? `&price_to=${s.ref.priceNok}` : '';
   const finn = car ? `https://www.finn.no/mobility/search/car?q=${qCar}${max}${year ? '&year_from=' + year : ''}` : `https://www.finn.no/recommerce/forsale/search?q=${q}${max}`;
-  const out = 'target="_blank" rel="noopener noreferrer"';
+  const fresh = newOf(s), out = 'target="_blank" rel="noopener noreferrer"';
   const searched = Object.entries(s.found || {}).map(([k, n]) => `${SRC[k]}: ${n} annonser funnet, ${s.hits.filter(h => h.source === k).length} ligner`).join('. ');
   app.innerHTML = `<header><a class="btn quiet" href="#">Tilbake</a><button class="quiet danger" data-del>Slett</button></header>
   <div class="tag"><div class="price num">${kr(s.ref.priceNok)}</div><div class="t">${s.ref.url ? `<a href="${safe(s.ref.url)}" target="_blank" rel="noopener noreferrer">${esc(s.ref.title)}</a>` : esc(s.ref.title)}</div><div>${st.conditions[s.ref.conditionRank]}</div></div>
+  ${car ? '' : `<form id="ny" class="ny"><div>${fresh ? `<b class="num">Ny: ${s.newPrice ? '' : 'ca. '}${kr(fresh)}</b><div class="${s.ref.priceNok && s.ref.priceNok > fresh * 0.8 ? 'bad' : 'mute'} num">${s.ref.priceNok ? `Annonsen er ${under(s.ref.priceNok, fresh).toLowerCase()}. ` : ''}${s.newPrice ? 'Pris du la inn.' : `Anslag fra ${s.newEbay.count} nye på eBay, med mva.`}</div>` : '<b>Hva koster den ny?</b><div class="mute">Finn prisen på Prisjakt og skriv den inn.</div>'}</div>
+  <div class="two"><a class="btn" ${out} href="https://www.prisjakt.no/search?search=${q}">Se på Prisjakt</a><input name="newPrice" inputmode="decimal" enterkeyhint="done" aria-label="Nypris i kroner" placeholder="Nypris i kr" value="${s.newPrice || ''}"></div></form>`}
   <fieldset class="chips" id="crit" aria-label="Bedre betyr">${checks(CRIT, s.criteria)}</fieldset>
   ${(s.errors || []).map(e => `<p class="note">${esc(e)}</p>`).join('')}
   ${manual ? `<h2>Biler finner du i Finn</h2><p>Lenken er ferdig filtrert på ${[max && 'lavere pris', year && `årsmodell fra ${year}`].filter(Boolean).join(' og ') || 'samme modell'}. Trykk «Lagre søk» i Finn for å få varsel om nye. Kopier en bil du liker og lim den inn her for å sammenligne.</p>
@@ -120,6 +124,8 @@ function detail(s) {
   const patch = b => attempt(async () => { put(await api('searches/' + s.id, 'PATCH', b())); watch(); });
   $('#crit').onchange = patch(() => ({ criteria: picked($('#crit'), Object.keys(CRIT)) }));
   $('#every').onchange = patch(() => ({ intervalHours: $('#every :checked').value }));
+  const ny = $('#ny');
+  if (ny) { ny.onchange = patch(() => ({ newPrice: ny.newPrice.value })); ny.onsubmit = e => { e.preventDefault(); ny.newPrice.blur(); }; }
   $('#q').onsubmit = patch(() => ({ query: $('#q input').value }));
   $('[data-run]').onclick = attempt(async () => { put(await api(`searches/${s.id}/run`, 'POST', {})); watch(); });
   $('[data-new]').onclick = paste;

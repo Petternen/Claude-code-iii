@@ -1,8 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
-import { evaluate, conditionRank, suggestQuery, CONDITIONS } from './match.js';
+import { evaluate, estimateNew, conditionRank, suggestQuery, CONDITIONS } from './match.js';
 import { landed, fetchRates, COST_DEFAULTS } from './cost.js';
 import { parseShared, parsePrice, sourceOf } from './parse.js';
-import { searchEbay, lookupEbay } from './ebay.js';
+import { searchEbay, searchNew, lookupEbay } from './ebay.js';
 import { searchFinn, isCar, FINN_COST } from './finn.js';
 import { readPage } from './page.js';
 import { createVapid, sendPush, b64u } from './push.js';
@@ -110,6 +110,8 @@ export class Vault extends DurableObject {
       }
       if (m === 'PATCH') {
         const requery = (body.query && str(body.query, 120) !== s.query) || (body.sources && JSON.stringify(this.cleanSources(body.sources)) !== JSON.stringify(s.sources));
+        if (requery) s.newEbay = null;
+        if ('newPrice' in body) { const n = parsePrice(body.newPrice); s.newPrice = n > 0 ? n : null; }
         if (body.query) s.query = str(body.query, 120);
         if (body.criteria) s.criteria = this.cleanCriteria(body.criteria);
         if (body.sources) s.sources = this.cleanSources(body.sources);
@@ -221,7 +223,9 @@ export class Vault extends DurableObject {
     if (use.ebay) jobs.push(['ebay', this.env.EBAY_CLIENT_ID ? searchEbay(this.env, s, settings) : Promise.reject(new Error('eBay mangler nøkkel'))]);
     if (use.finn) jobs.push(['finn', !this.env.APIFY_TOKEN ? Promise.reject(new Error('Finn mangler Apify-nøkkel'))
       : await this.affordable(settings.finnMax) ? this.paid(() => searchFinn(this.env, s, settings)) : Promise.reject(new Error('Månedstaket for Finn er nådd'))]);
-    const done = await Promise.allSettled(jobs.map(j => j[1]));
+    const fresh$ = use.ebay && this.env.EBAY_CLIENT_ID ? searchNew(this.env, s, settings).catch(e => { console.error('nypris', e); return null; }) : null;
+    const done = await Promise.allSettled(jobs.map(j => j[1])), brandNew = await fresh$;
+    const rates = brandNew && await this.rates();
     s = await this.db.get(key); // Kan være endret eller slettet mens vi ventet.
     if (!s) return;
     done.forEach((r, i) => {
@@ -232,6 +236,7 @@ export class Vault extends DurableObject {
     s.raw = [...new Map(s.raw.filter(h => use[h.source] && web(h.url)).map(h => [h.id, h])).values()].slice(0, 400);
     s.errors = errors;
     s.found = found;
+    if (brandNew) s.newEbay = estimateNew(s.query, brandNew.map(h => ({ ...h, ...landed(h, rates, settings) })));
     if (s.status === 'running') s.status = 'done';
     s.lastRun = Date.now();
     await this.db.put(key, s);

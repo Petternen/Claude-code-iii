@@ -95,3 +95,10 @@ test('leser bare offentlige https-adresser', () => {
   assert.ok(readable('https://tise.com/t/x'));
   for (const u of ['http://tise.com', 'https://127.0.0.1/', 'https://[::1]/', 'https://localhost/', 'https://x.internal/', 'https://a.no:8443/', 'file:///etc']) assert.equal(readable(u), false, u);
 });
+
+import { estimateNew } from '../worker/match.js';
+test('nypris-anslag', () => {
+  const n = (totalNok, title = 'Sony WH-1000XM4', conditionRank = 6) => ({ totalNok, title, conditionRank });
+  assert.deepEqual(estimateNew('sony wh 1000xm4', [n(2400), n(2500), n(2600), n(90), n(20000), n(900, 'Sony WH-1000XM4', 3), n(50, 'Case for Sony WH-1000XM4')]), { nok: 2500, count: 3 });
+  assert.equal(estimateNew('sony wh 1000xm4', [n(2400), n(2500)]), null);
+});
