@@ -18,6 +18,10 @@ Den søker på nytt i bakgrunnen og varsler på telefonen. Den bruker ingen KI-t
 
 Finner du noe i Finn eller Tise, åpne søket i appen, lim inn lenken og velg **Sammenlign i dette søket**. Da rangeres annonsen sammen med resten.
 
+### Biler
+
+Bil-annonser søkes ikke på eBay, som mest har deler. Appen lager i stedet et Finn-søk filtrert på pris og årsmodell.
+
 ### Lesing av lenker
 
 Appen henter bare den ene siden du limer inn eller deler, når du gjør det. Den følger ikke lenker videre og leser ingen søkesider.
