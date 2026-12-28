@@ -3,7 +3,7 @@ import { evaluate, conditionRank, suggestQuery, CONDITIONS } from './match.js';
 import { landed, fetchRates, COST_DEFAULTS } from './cost.js';
 import { parseShared, parsePrice, sourceOf } from './parse.js';
 import { searchEbay, lookupEbay } from './ebay.js';
-import { searchFinn, FINN_COST } from './finn.js';
+import { searchFinn, isCar, FINN_COST } from './finn.js';
 import { readPage } from './page.js';
 import { createVapid, sendPush, b64u } from './push.js';
 
@@ -216,19 +216,22 @@ export class Vault extends DurableObject {
     s.nextRun = s.intervalHours ? Date.now() + s.intervalHours * HOUR : null;
     await this.db.put(key, s);
     const settings = await this.settings(), jobs = [], errors = [];
-    if (s.sources.ebay) jobs.push(['ebay', this.env.EBAY_CLIENT_ID ? searchEbay(this.env, s, settings) : Promise.reject(new Error('eBay mangler nøkkel'))]);
-    if (s.sources.finn) jobs.push(['finn', !this.env.APIFY_TOKEN ? Promise.reject(new Error('Finn mangler Apify-nøkkel'))
+    // eBay gir bildeler, ikke biler, og avgiftene ved bilimport kan ikke anslås her.
+    const car = isCar(s.ref.url), use = { ...s.sources, ebay: s.sources.ebay && !car }, found = {};
+    if (use.ebay) jobs.push(['ebay', this.env.EBAY_CLIENT_ID ? searchEbay(this.env, s, settings) : Promise.reject(new Error('eBay mangler nøkkel'))]);
+    if (use.finn) jobs.push(['finn', !this.env.APIFY_TOKEN ? Promise.reject(new Error('Finn mangler Apify-nøkkel'))
       : await this.affordable(settings.finnMax) ? this.paid(() => searchFinn(this.env, s, settings)) : Promise.reject(new Error('Månedstaket for Finn er nådd'))]);
     const done = await Promise.allSettled(jobs.map(j => j[1]));
     s = await this.db.get(key); // Kan være endret eller slettet mens vi ventet.
     if (!s) return;
     done.forEach((r, i) => {
       const src = jobs[i][0];
-      if (r.status === 'fulfilled') s.raw = [...s.raw.filter(h => h.source !== src), ...r.value];
+      if (r.status === 'fulfilled') { s.raw = [...s.raw.filter(h => h.source !== src), ...r.value]; found[src] = r.value.length; }
       else { console.error(src, r.reason); errors.push(r.reason.message); }
     });
-    s.raw = [...new Map(s.raw.filter(h => s.sources[h.source] && web(h.url)).map(h => [h.id, h])).values()].slice(0, 400);
+    s.raw = [...new Map(s.raw.filter(h => use[h.source] && web(h.url)).map(h => [h.id, h])).values()].slice(0, 400);
     s.errors = errors;
+    s.found = found;
     if (s.status === 'running') s.status = 'done';
     s.lastRun = Date.now();
     await this.db.put(key, s);

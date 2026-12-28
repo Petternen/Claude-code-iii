@@ -5,7 +5,7 @@ import { parsePrice } from './parse.js';
 
 export const FINN_COST = 0.0035; // USD per treff på Apifys gratisnivå
 const ACTOR = 'logiover~finn-no-scraper';
-const isCar = url => /finn\.no\/(mobility|car)\//.test(url || '');
+export const isCar = url => /finn\.no\/(mobility|car)\//.test(url || '');
 
 export function finnInput(search, max) {
   return { category: isCar(search.ref.url) ? 'car/used' : 'bap/forsale', searchQuery: search.query, maxResults: max, proxyConfiguration: { useApifyProxy: true } };

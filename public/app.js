@@ -94,17 +94,25 @@ const hitHtml = (h, i) => `<article class="hit" data-i="${i}">${pic(h.image)}<a 
 
 function detail(s) {
   const good = s.hits.filter(h => h.better), rest = s.hits.filter(h => !h.better), busy = s.status !== 'done', q = encodeURIComponent(s.query);
+  const car = /finn\.no\/(mobility|car)\//.test(s.ref.url || ''), manual = car && !s.sources.finn;
+  const year = car && s.ref.title.match(/\b(?:19|20)\d\d$/)?.[0], qCar = encodeURIComponent(s.query.replace(/\s*\b(?:19|20)\d\d$/, ''));
   const max = s.criteria.price && s.ref.priceNok ? `&price_to=${s.ref.priceNok}` : '';
+  const finn = car ? `https://www.finn.no/mobility/search/car?q=${qCar}${max}${year ? '&year_from=' + year : ''}` : `https://www.finn.no/recommerce/forsale/search?q=${q}${max}`;
+  const out = 'target="_blank" rel="noopener noreferrer"';
+  const searched = Object.entries(s.found || {}).map(([k, n]) => `${SRC[k]}: ${n} annonser funnet, ${s.hits.filter(h => h.source === k).length} ligner`).join('. ');
   app.innerHTML = `<header><a class="btn quiet" href="#">Tilbake</a><button class="quiet danger" data-del>Slett</button></header>
   <div class="tag"><div class="price num">${kr(s.ref.priceNok)}</div><div class="t">${s.ref.url ? `<a href="${safe(s.ref.url)}" target="_blank" rel="noopener noreferrer">${esc(s.ref.title)}</a>` : esc(s.ref.title)}</div><div>${st.conditions[s.ref.conditionRank]}</div></div>
   <fieldset class="chips" id="crit" aria-label="Bedre betyr">${checks(CRIT, s.criteria)}</fieldset>
   ${(s.errors || []).map(e => `<p class="note">${esc(e)}</p>`).join('')}
-  <h2>${busy ? 'Søker nå' : good.length ? `${good.length} bedre` : 'Ingen bedre akkurat nå'}</h2>
-  ${busy ? '<p class="mute">Dette kan ta et par minutter. Du kan lukke appen.</p>' : !good.length ? `<p class="mute">${s.intervalHours ? 'Du får varsel når noe dukker opp.' : 'Slå på gjentatte søk under for å få varsel.'}</p>` : ''}
+  ${manual ? `<h2>Biler finner du i Finn</h2><p>Lenken er ferdig filtrert på ${[max && 'lavere pris', year && `årsmodell fra ${year}`].filter(Boolean).join(' og ') || 'samme modell'}. Trykk «Lagre søk» i Finn for å få varsel om nye. Kopier en bil du liker og lim den inn her for å sammenligne.</p>
+  <a class="btn primary wide" ${out} href="${esc(finn)}">Se bilene i Finn</a><p class="mute" style="margin-top:10px">eBay brukes ikke for biler.</p>` : ''}
+  <h2 ${manual && !good.length ? 'hidden' : ''}>${busy ? 'Søker nå' : good.length ? `${good.length} bedre` : 'Ingen bedre akkurat nå'}</h2>
+  ${busy ? '<p class="mute">Dette kan ta et par minutter. Du kan lukke appen.</p>' : !good.length && !manual ? `<p class="mute">${s.intervalHours ? 'Du får varsel når noe dukker opp.' : 'Slå på gjentatte søk under for å få varsel.'}</p>` : ''}
+  ${searched && !busy ? `<p class="mute num">${searched}.</p>` : ''}
   ${good.map(hitHtml).join('')}
-  <h2>Let selv</h2><div class="links"><a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.finn.no/${/finn\.no\/(mobility|car)\//.test(s.ref.url || '') ? 'mobility/search/car' : 'recommerce/forsale/search'}?q=${q}${max}">Åpne i Finn</a><a class="btn" target="_blank" rel="noopener noreferrer" href="https://tise.com/search/tise?search=${q}">Åpne i Tise</a></div>
+  ${manual ? '' : `<h2>Let selv</h2><div class="links"><a class="btn" ${out} href="${esc(finn)}">Åpne i Finn</a>${car ? '' : `<a class="btn" ${out} href="https://tise.com/search/tise?search=${q}">Åpne i Tise</a>`}</div>`}
   ${rest.length ? `<details><summary class="btn wide">Vis ${rest.length} andre lignende</summary>${rest.map((h, i) => hitHtml(h, good.length + i)).join('')}</details>` : ''}
-  <h2>Søk igjen og varsle</h2><fieldset class="chips" id="every" aria-label="Hyppighet">${checks(EVERY, s.intervalHours, 'radio', 'every')}</fieldset>
+  <h2 ${manual ? 'hidden' : ''}>Søk igjen og varsle</h2><fieldset ${manual ? 'hidden' : ''} class="chips" id="every" aria-label="Hyppighet">${checks(EVERY, s.intervalHours, 'radio', 'every')}</fieldset>
   <h2>Søkeord</h2><form id="q"><input name="q" aria-label="Søkeord" value="${esc(s.query)}" required maxlength="120"></form>
   <p class="mute" style="margin-top:14px">${s.lastRun ? 'Sist søkt ' + new Date(s.lastRun).toLocaleString('nb-NO', { dateStyle: 'medium', timeStyle: 'short' }) : ''}</p>
   <p class="mute keys"><kbd>J</kbd> <kbd>K</kbd> flytt, <kbd>Enter</kbd> åpne, <kbd>X</kbd> skjul, <kbd>R</kbd> søk igjen, <kbd>1</kbd> til <kbd>3</kbd> kriterier, <kbd>Esc</kbd> tilbake</p>
